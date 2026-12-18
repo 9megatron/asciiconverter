@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASCII Studio — Конвертер видео в ASCII</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0d12'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' fill='%23f2f5fa' font-family='monospace' font-size='28' font-weight='bold'%3E%23@%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-glyph">@#</span>
+        <span class="brand-title">ASCII Studio</span>
+      </div>
+
+      <nav class="source-tabs" aria-label="Выбор видео и пресетов">
+        <button class="tab-btn active" data-source="hands" title="Анимация: руки тянутся друг к другу">
+          Руки
+        </button>
+        <button class="tab-btn" data-source="eye" title="Интерактивный глаз с красными венами и зрачком">
+          Глаз
+        </button>
+        <button class="tab-btn" data-source="blackhole" title="Чёрная дыра с вращающимся диском и горизонтом событий">
+          Чёрная дыра
+        </button>
+        <button class="tab-btn tab-upload" id="btn-upload" title="Открыть видеофайл (MP4, WebM, MOV, MKV, AVI)">
+          + Загрузить видео
+        </button>
+        <button class="tab-btn hidden" id="btn-user-video" data-source="video"></button>
+      </nav>
+
+      <div class="topbar-actions">
+        <div class="perf-badge" id="perf-badge" title="Фактический FPS и время рендера одного кадра">
+          24 FPS · 0.5 ms
+        </div>
+        <button class="icon-btn" id="btn-snapshot" title="Сохранить текущий кадр как .txt">
+          TXT
+        </button>
+        <button class="icon-btn" id="btn-record" title="Записать ASCII-видео в .webm">
+          REC
+        </button>
+        <button class="icon-btn" id="btn-clean-mode" title="Чистый режим без интерфейса (F7)">
+          F7
+        </button>
+        <button class="icon-btn active" id="btn-toggle-settings" title="Показать/скрыть настройки ASCII">
+          ⚙
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Viewport -->
+    <main class="stage-wrap" id="stage-wrap">
+      <canvas id="ascii-canvas"></canvas>
+
+      <div class="stage-hint hidden" id="stage-hint"></div>
+
+      <div class="drop-overlay hidden" id="drop-overlay">
+        <div class="drop-card">
+          <div class="drop-icon">[ MP4 / WEBM / MOV / MKV ]</div>
+          <div class="drop-title">Отпустите видеофайл для конвертации в ASCII</div>
+        </div>
+      </div>
+
+      <div class="status-overlay hidden" id="status-overlay">
+        <div class="status-card">
+          <div class="spinner"></div>
+          <div id="status-text">Обработка видео…</div>
+        </div>
+      </div>
+
+      <!-- Fast Built-in File Browser Modal (never freezes on Downloads) -->
+      <div class="file-modal hidden" id="file-modal" role="dialog" aria-modal="true" aria-label="Выбор видеофайла">
+        <div class="file-dialog">
+          <div class="file-dlg-head">
+            <span class="file-dlg-title">Выбор видеофайла</span>
+            <div class="file-dlg-head-actions">
+              <button class="mini-btn" id="btn-system-picker" title="Открыть классический диалог Windows">
+                Системный диалог…
+              </button>
+              <button class="mini-btn" id="btn-close-modal" title="Закрыть (Esc)">✕</button>
+            </div>
+          </div>
+
+          <div class="file-dlg-toolbar">
+            <button class="mini-btn" id="btn-dir-up" title="На уровень выше">↑</button>
+            <input type="text" class="file-path-input" id="file-path-input" spellcheck="false" />
+            <input type="text" class="file-search-input" id="file-search-input" placeholder="Фильтр по имени…" />
+            <select class="mini-select" id="file-sort-select" title="Сортировка">
+              <option value="date" selected>Сначала новые</option>
+              <option value="name">По имени</option>
+            </select>
+            <label class="ctrl-check">
+              <input type="checkbox" id="file-show-all" />
+              <span>Все файлы</span>
+            </label>
+          </div>
+
+          <div class="file-dlg-body">
+            <aside class="file-sidebar" id="file-sidebar"></aside>
+            <div class="file-list" id="file-list"></div>
+          </div>
+
+          <div class="file-dlg-foot">
+            <span class="file-foot-hint" id="file-foot-hint">Выберите видео или перетащите файл в окно</span>
+            <div class="file-foot-actions">
+              <button class="mini-btn" id="btn-modal-cancel">Отмена</button>
+              <button class="tab-btn active" id="btn-modal-open" disabled>Открыть</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Settings Strip (collapsible, lightweight) -->
+    <section class="settings-panel" id="settings-panel">
+      <label class="ctrl-item">
+        <span>Детализация <strong id="val-cols">108</strong></span>
+        <input type="range" id="ctrl-cols" min="56" max="168" step="4" value="108" />
+      </label>
+
+      <label class="ctrl-item">
+        <span>Лимит FPS</span>
+        <select id="ctrl-fps">
+          <option value="12">12 FPS (Эко)</option>
+          <option value="24" selected>24 FPS (Оптимально)</option>
+          <option value="30">30 FPS (Плавно)</option>
+          <option value="60">60 FPS (Макс)</option>
+        </select>
+      </label>
+
+      <label class="ctrl-item">
+        <span>Символы</span>
+        <select id="ctrl-charset">
+          <option value="bitmap" selected>Точки / Bitmap</option>
+          <option value="standard">Стандарт</option>
+          <option value="detailed">Детальный</option>
+          <option value="blocks">Блоки</option>
+        </select>
+      </label>
+
+      <label class="ctrl-item">
+        <span>Палитра</span>
+        <select id="ctrl-color">
+          <option value="color" selected>Авто / Оригинал</option>
+          <option value="mono">Белый монохром</option>
+          <option value="green">Терминал</option>
+          <option value="amber">Янтарный</option>
+        </select>
+      </label>
+
+      <label class="ctrl-item">
+        <span>Контраст <strong id="val-contrast">1.08</strong></span>
+        <input type="range" id="ctrl-contrast" min="0.6" max="2.0" step="0.04" value="1.08" />
+      </label>
+
+      <label class="ctrl-check">
+        <input type="checkbox" id="ctrl-invert" />
+        <span>Инверсия</span>
+      </label>
+    </section>
+
+    <!-- Bottom Transport Bar -->
+    <footer class="transport">
+      <button class="play-btn" id="btn-play" title="Воспроизведение / Пауза (Пробел)">
+        ❚❚
+      </button>
+
+      <span class="time-label" id="time-current">00:00</span>
+      <input type="range" class="scrubber" id="scrubber" min="0" max="1000" value="0" />
+      <span class="time-label" id="time-total">00:10</span>
+
+      <div class="transport-right">
+        <button class="mini-btn active" id="btn-loop" title="Зациклить воспроизведение">
+          ⟳ Повтор
+        </button>
+
+        <select class="mini-select" id="ctrl-speed" title="Скорость воспроизведения">
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.5">1.5×</option>
+          <option value="2">2×</option>
+        </select>
+
+        <div class="audio-group hidden" id="audio-group">
+          <button class="mini-btn" id="btn-mute" title="Звук">🔊</button>
+          <input type="range" id="ctrl-volume" min="0" max="1" step="0.05" value="0.8" title="Громкость" />
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Hidden file input (drag/fallback) & offscreen video decoder element -->
+  <input type="file" id="file-input" hidden />
+  <video id="source-video" class="offscreen-video" playsinline preload="auto" muted></video>
+
+  <script src="js/ascii-engine.js"></script>
+  <script src="js/hands-assets.js"></script>
+  <script src="js/presets.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
